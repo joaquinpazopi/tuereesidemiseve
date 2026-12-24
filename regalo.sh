@@ -1,11 +1,21 @@
 #!/bin/bash
 # :)
-# Todo esto solo escribe en la pantalla y al final abre una pagina. No instala ni toca nada.
+# Escribe en la pantalla y al final abre el juego. No instala nada.
+# El juego lo sirve esta misma compu (solo para ella, en 127.0.0.1) y eso se apaga solo.
+# Lo unico que deja es una notita que se abre al terminar: "feliz navidad", en tu carpeta de usuario.
 main(){
 
 # ====== EDITA AQUI ======
 BASE="${REGALO_BASE:-https://joaquinpazopi.github.io/tuereesidemiseve}"
-JUEGO="$BASE/juego/"
+JUEGO="$BASE/juego/seissiete.html"
+NOTA=( # la notita que se abre en TextEdit cuando termina el juego
+  "feliz navidad :)"
+  ""
+  "por si quieres volver a jugar algún día, aquí está todo:"
+  "https://github.com/joaquinpazopi/tuereesidemiseve"
+  ""
+  "entra a la carpeta juego, abre seissiete.html y dale al botón de descargar. después lo abres con doble click y ya"
+)
 HOLA="hola"
 MENSAJES=( # con | se baja de linea
   "me costó mucho hacer esta parte, espero que la aprecies; me consumió mucha creatividad, aunque no lo pueda llegar a parecer|deja q cargue la wbd"
@@ -49,6 +59,35 @@ exec 3</dev/tty 4>/dev/tty
 local ANTES TMP B4=0 LETRA="" BAJA=""; ANTES=$(stty -g <&3); TMP=$(mktemp -d "${TMPDIR:-/tmp}/regalo.XXXXXX") || return 1
 [ "${BASH_VERSINFO[0]}" -ge 4 ] && B4=1
 mac(){ osascript "$@" 2>/dev/null; }
+# le sirve el juego a esta compu. asi, al terminar, el juego puede pedir que se abra la notita
+casita(){ local en=linux p; [ -f "$TMP/juego.html" ] && command -v perl >/dev/null 2>&1 || return 0
+  if [ "$(uname)" = Darwin ]; then en=mac; elif command -v cygpath >/dev/null 2>&1; then en=win; fi
+  cat >"$TMP/casita.pl" <<'PERL'
+use strict; use IO::Socket::INET; use IO::Select; use POSIX (); use Encode ();
+my ($html,$aviso,$en,@nota)=@ARGV; open(my $f,"<",$html) or exit 1; binmode $f; my $juego=do{ local $/; <$f> }; close $f;
+$juego=~/window\.EDITA/ or exit 1; $SIG{PIPE}="IGNORE"; $SIG{CHLD}="IGNORE"; my ($s,$puerto);
+# si quedo una de antes, le pide que se apague
+if (my $v=IO::Socket::INET->new(PeerAddr=>"127.0.0.1",PeerPort=>6767,Proto=>"tcp",Timeout=>1)){ print $v "POST /chau HTTP/1.0\r\nHost: 127.0.0.1:6767\r\nX-Regalo: 1\r\n\r\n"; $v->flush; select(undef,undef,undef,.6); close $v; }
+for my $p (6767,16767,26767){ $s=IO::Socket::INET->new(LocalAddr=>"127.0.0.1",LocalPort=>$p,Proto=>"tcp",Listen=>20,ReuseAddr=>1); if ($s){ $puerto=$p; last } } exit 1 unless $s;
+my $h=fork; exit 1 unless defined $h; if ($h){ open(my $a,">",$aviso) or exit 1; print $a $puerto; close $a; exit 0 }
+POSIX::setsid(); chdir "/"; open(STDIN,"<","/dev/null"); open(STDOUT,">","/dev/null"); open(STDERR,">","/dev/null"); for my $i (3..40){ POSIX::close($i) unless $i==fileno($s) }
+sub notita { my $casa=$ENV{HOME}||"/tmp"; my $n; my @l=map{ Encode::decode("UTF-8",$_) }@nota;
+  if ($en eq "mac"){ $n="$casa/feliz navidad.rtf"; my $t=join("",map{ my $x=$_; $x=~s/([\\{}])/\\$1/g; $x=~s/([^\x00-\x7f])/"\\u".ord($1)."?"/ge; $x=~/^https?:/ ? "{\\field{\\*\\fldinst{HYPERLINK \"$x\"}}{\\fldrslt $x}}\\par\n" : "$x\\par\n" }@l);
+    open(my $o,">",$n) or return 0; print $o "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Helvetica;}}\\f0\\fs32\n$t}\n"; close $o; }
+  else { $n="$casa/feliz navidad.txt"; open(my $o,">",$n) or return 0; binmode $o; print $o "\xEF\xBB\xBF",map{ Encode::encode("UTF-8",$_)."\r\n" }@l; close $o; }
+  local $SIG{CHLD}="DEFAULT"; my @c=$en eq "mac"?("open","-a","TextEdit",$n):$en eq "win"?("notepad.exe",do{ my $w=`cygpath -w "$n"`; $w=~s/\s+$//; $w }):("xdg-open",$n);
+  if ($en eq "win"){ my $k=fork; if (defined $k&&!$k){ exec @c; exit 1 } return 1 } return system(@c)==0 }
+my $ojo=IO::Select->new($s); my $quieto=0; my $yo=$$;
+while ($quieto<60){ if (!$ojo->can_read(60)){ $quieto++; next } $quieto=0; my $c=$s->accept or next; my $k=fork; if (!defined $k||$k){ close $c; next }
+  close $s; alarm 30; binmode $c; my $p=""; while ($p!~/\r?\n\r?\n/){ my $n=sysread($c,my $b,4096); last unless $n; $p.=$b; last if length $p>32768 } exit 0 unless $p=~m{^(\w+) ([^ ?]*)};
+  my ($m,$r)=($1,$2); my $mia=$p=~/^Host: 127\.0\.0\.1:$puerto\s*$/mi; my $sena=$mia&&$p=~/^X-Regalo: 1\s*$/mi; my ($e,$t,$x)=("404 Not Found","text/plain","");
+  if ($mia&&$m eq "GET"&&$r eq "/"){ ($e,$t,$x)=("200 OK","text/html; charset=utf-8",$juego) } elsif ($sena&&$r eq "/hola"){ $e="200 OK"; $x="hola" }
+  elsif ($sena&&$m eq "POST"&&$r eq "/fin"){ if (notita()){ $e="200 OK"; $x="ya" } else { $e="500 Error" } } elsif ($p=~/^X-Regalo: 1\s*$/mi&&$m eq "POST"&&$r eq "/chau"){ $e="200 OK"; kill "TERM",$yo }
+  alarm 0; my $d="HTTP/1.1 $e\r\nContent-Type: $t\r\nContent-Length: ".length($x)."\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".$x; my $i=0; while ($i<length $d){ my $n=syswrite($c,$d,65536,$i); last unless $n; $i+=$n } shutdown($c,1); close $c; exit 0 }
+PERL
+  perl "$TMP/casita.pl" "$TMP/juego.html" "$TMP/puerto" $en "${NOTA[@]}" >/dev/null 2>&1 </dev/null || return 0
+  p=$(cat "$TMP/puerto" 2>/dev/null); case "$p" in ''|*[!0-9]*) return 0;; esac
+  curl -fsS --noproxy '*' -m 5 -H 'X-Regalo: 1' "http://127.0.0.1:$p/hola" >/dev/null 2>&1 && { PUBLICO="$JUEGO"; JUEGO="http://127.0.0.1:$p/"; }; return 0; }
 sale(){ silencio; stty "$ANTES" <&3 2>/dev/null; printf '\033[0m\033[?25h' >&4; [ "$TERM_PROGRAM" = mintty ] && printf '\033]7770;\a\033[10;0t' >&4; printf '\033[9;0t\033[?1049l' >&4
   [ -n "$LETRA" ] && mac -e "tell application \"Terminal\"" -e "set font size of window 1 to $LETRA" -e "set zoomed of window 1 to false" -e "end tell" >/dev/null
   [ -n "$BAJA" ] && kill $BAJA 2>/dev/null; rm -rf "${TMP:?}"; }
@@ -239,7 +278,7 @@ done
 PIDE=0; suena si
 
 # 9. escanea y la dibuja
-OPC=""; opciones; ( curl -fsIL --retry 1 -m 8 "$JUEGO" >/dev/null 2>&1 && : >"$TMP/hay"; : >"$TMP/vi" ) &
+OPC=""; opciones; ( curl -fsIL --retry 1 -m 8 "$JUEGO" >/dev/null 2>&1 && : >"$TMP/hay"; curl -fsSL --retry 1 -m 45 -o "$TMP/baja.html" "$JUEGO" 2>/dev/null && mv "$TMP/baja.html" "$TMP/juego.html"; : >"$TMP/vi" ) &
 QUE=""; PANEL=0; pausa 6; limpia; calla musica; MUS=""; pausa 10
 DIB=cami; LISTA=0; FF=0; exec 5<&- 6<&-; p="$ESCANEANDO"
 avance(){ # titulo, porcentaje
@@ -255,12 +294,12 @@ if [ -f "$TMP/cami0" ]; then
 fi
 QUE=""; limpia; pausa 8
 # 10. carga cualquier cosa y se va al jueguito
-suena cargando; PC=8; FINAL=0; LL1=""; LL2=""; LL3=""; BARRA=1; for ((i=0;i<44;i++)); do PC=$((PC+RANDOM%3)); cuadro; done; i=0; while [ ! -f "$TMP/vi" ] && [ $i -lt 160 ]; do cuadro; i=$((i+1)); done
+suena cargando; PC=8; FINAL=0; LL1=""; LL2=""; LL3=""; BARRA=1; for ((i=0;i<44;i++)); do PC=$((PC+RANDOM%3)); cuadro; done; i=0; while [ ! -f "$TMP/vi" ] && [ $i -lt 900 ]; do cuadro; i=$((i+1)); done
 FINAL=1; while [ $PC -lt 100 ]; do cuadro; done; pausa 6; calla cargando; BARRA=0; limpia
 if [ -f "$TMP/hay" ]; then
-  local ABRIO=0 VENT; VENT=$(tty <&3 2>/dev/null); sale; trap - INT TERM HUP
+  local ABRIO=0 VENT; casita; VENT=$(tty <&3 2>/dev/null); sale; trap - INT TERM HUP
   if [ "$(uname)" = Darwin ]; then open "$JUEGO" && ABRIO=1; elif command -v cygpath >/dev/null 2>&1; then cmd //c start "" "$JUEGO" && ABRIO=1; else xdg-open "$JUEGO" >/dev/null 2>&1 && ABRIO=1; fi
-  echo; echo "Si no se abrió solo, entra aquí: $JUEGO"; echo
+  echo; echo "Si no se abrió solo, entra aquí: ${PUBLICO:-$JUEGO}"; echo
   [ $ABRIO = 1 ] && cierra "$VENT"
 else
   maquina "todavía estoy terminando el jueguito, vuelve en un ratito" medio 50; sale; trap - INT TERM HUP
