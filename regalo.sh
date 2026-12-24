@@ -81,11 +81,11 @@ local RAROS=('#' '%' '&' '@' '$' '?' '!' '/' '\' '|' '=' '+' '*' '<' '>' '~' '^'
 local TONOS=(27 33 39 63 69 75 111 147 189 201 51) NR=31 NT=11
 
 # --- los dibujos se bajan mientras "carga" ---
-( curl -fsSL --retry 2 -m 20 "$BASE/sonidos6.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya0"; curl -fsSL --retry 2 -m 90 "$BASE/arte6.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya" ) & BAJA=$!
+( curl -fsSL --retry 2 -m 20 "$BASE/sonidos6.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya0"; curl -fsSL --retry 2 -m 90 "$BASE/arte8.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya" ) & BAJA=$!
 for ((AY=0;AY<40;AY++)); do [ -f "$TMP/ya0" ] && break; toma .1; done
 local -a CL CR; AY=1; local DIB=ramo LISTA=0 NL=0 NA=0 NF=0 RH=17 V=0 PR=3 G=1 PYP=20 BX=20 HX=4 IW=60 LEE=""
 corta(){ # archivo, destino, fila de mas, columna de mas: acomoda el dibujo al tamaño de la ventana
-  awk -v oy=$3 -v ox=$4 -v H=$AL -v W=$AN 'NR>1{ n=split($0,a,"\037"); for(i=1;i<=n;i++){ s=a[i]; if(s=="")continue; p=index(s,","); y=substr(s,1,p-1)+oy; s=substr(s,p+1); p=index(s,","); x=substr(s,1,p-1)+ox; s=substr(s,p+1); p=index(s,","); q=substr(s,1,p-1); s=substr(s,p+1); if(y<1||y>H)continue; if(x<1){ s=substr(s,2-x); x=1 } if(x>W)continue; s=substr(s,1,W-x+1); if(s!="") printf "\033[%d;%dH\033[38;5;%dm%s",y,x,q,s } printf "\n" }' "$1" >"$2.x" && mv "$2.x" "$2"; }
+  awk -v oy=$3 -v ox=$4 -v H=$AL -v W=$AN 'NR>1{ n=split($0,a,"\037"); for(i=1;i<=n;i++){ s=a[i]; if(s=="")continue; p=index(s,","); y=substr(s,1,p-1)+oy; s=substr(s,p+1); p=index(s,","); x=substr(s,1,p-1)+ox; s=substr(s,p+1); p=index(s,","); q=substr(s,1,p-1); s=substr(s,p+1); if(y<1||y>H)continue; if(x<1){ s=substr(s,2-x); x=1 } if(x>W)continue; s=substr(s,1,W-x+1); if(s!=""){ gsub(/\001/,"▀",s); gsub(/\002/,"♥",s); printf "\033[%d;%dH\033[38;5;%sm%s%s",y,x,q,s,(q~/;/?"\033[48;5;16m":"") } } printf "\n" }' "$1" >"$2.x" && mv "$2.x" "$2"; }
 prepara(){ # elige los dibujos del tamaño justo
   [ -f "$TMP/ya" ] || return 1; [ -f "$TMP/lago0" ] || return 1; local i w h l=3 r=0
   for i in 3 2 1 0; do read -r w h NL <"$TMP/lago$i"; [ $w -ge $AN ] && [ $h -ge $AL ] && l=$i; done; read -r w h NL <"$TMP/lago$l"; V=$((V+1))
