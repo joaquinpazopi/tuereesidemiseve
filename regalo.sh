@@ -34,6 +34,12 @@ CON_FLORES=(
 ANIMO=(serio feliz feliz serio feliz) # mi cara en cada texto de arriba
 OPCIONES="[Y] continuar      [N] cerrar la terminal y romperme el corazón"
 TRAMPA="solo peudes poner Y"
+ESCANEANDO="escaneando rostro para personaje"
+ERES_TU=( # salen debajo del dibujo de ella
+  "esta eres tú"
+  "ns cómo vaya a reflejarse en un juego 3d hecho speedrunneando (no dormí)"
+  "suerteeee"
+)
 COLUMNAS=132   # que tan grande se ve la letra: menos columnas = letra mas grande
 # ========================
 
@@ -46,6 +52,12 @@ mac(){ osascript "$@" 2>/dev/null; }
 sale(){ silencio; stty "$ANTES" <&3 2>/dev/null; printf '\033[0m\033[?25h' >&4; [ "$TERM_PROGRAM" = mintty ] && printf '\033]7770;\a\033[10;0t' >&4; printf '\033[9;0t\033[?1049l' >&4
   [ -n "$LETRA" ] && mac -e "tell application \"Terminal\"" -e "set font size of window 1 to $LETRA" -e "set zoomed of window 1 to false" -e "end tell" >/dev/null
   [ -n "$BAJA" ] && kill $BAJA 2>/dev/null; rm -rf "${TMP:?}"; }
+cierra(){ # cierra SOLO esta ventana, y solo si no tiene otras pestañas abiertas
+  case "$TERM_PROGRAM" in
+    Apple_Terminal) case "$1" in /dev/tty*) ;; *) return;; esac
+      perl -e 'use POSIX; exit if fork; POSIX::setsid(); open(STDIN,"</dev/null"); open(STDOUT,">/dev/null"); open(STDERR,">/dev/null"); exec @ARGV' osascript -e 'delay 1.2' -e 'tell application "Terminal"' -e 'repeat with w in windows' -e 'try' -e "if (count of tabs of w) is 1 and tty of tab 1 of w is \"$1\" then" -e 'close w saving no' -e 'exit repeat' -e 'end if' -e 'end try' -e 'end repeat' -e 'end tell' ;;
+    mintty) sleep .6; kill -HUP $PPID 2>/dev/null;;
+  esac; return 0; }
 # --- sonido: en la Mac con afplay (ya viene), en Windows con el reproductor del sistema ---
 local SON=0 PIDS="" W=""
 if command -v afplay >/dev/null 2>&1; then SON=m
@@ -69,17 +81,17 @@ local RAROS=('#' '%' '&' '@' '$' '?' '!' '/' '\' '|' '=' '+' '*' '<' '>' '~' '^'
 local TONOS=(27 33 39 63 69 75 111 147 189 201 51) NR=31 NT=11
 
 # --- los dibujos se bajan mientras "carga" ---
-( curl -fsSL --retry 2 -m 20 "$BASE/sonidos5.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya0"; curl -fsSL --retry 2 -m 90 "$BASE/arte5.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya" ) & BAJA=$!
+( curl -fsSL --retry 2 -m 20 "$BASE/sonidos6.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya0"; curl -fsSL --retry 2 -m 90 "$BASE/arte6.tgz" 2>/dev/null | tar -xzf - -C "$TMP" 2>/dev/null; : >"$TMP/ya" ) & BAJA=$!
 for ((AY=0;AY<40;AY++)); do [ -f "$TMP/ya0" ] && break; toma .1; done
-local -a CL CR; AY=1; local LISTA=0 NL=0 NA=0 NF=0 RH=17 V=0 PR=3 G=1 PYP=20 BX=20 HX=4 IW=60 LEE=""
+local -a CL CR; AY=1; local DIB=ramo LISTA=0 NL=0 NA=0 NF=0 RH=17 V=0 PR=3 G=1 PYP=20 BX=20 HX=4 IW=60 LEE=""
 corta(){ # archivo, destino, fila de mas, columna de mas: acomoda el dibujo al tamaño de la ventana
   awk -v oy=$3 -v ox=$4 -v H=$AL -v W=$AN 'NR>1{ n=split($0,a,"\037"); for(i=1;i<=n;i++){ s=a[i]; if(s=="")continue; p=index(s,","); y=substr(s,1,p-1)+oy; s=substr(s,p+1); p=index(s,","); x=substr(s,1,p-1)+ox; s=substr(s,p+1); p=index(s,","); q=substr(s,1,p-1); s=substr(s,p+1); if(y<1||y>H)continue; if(x<1){ s=substr(s,2-x); x=1 } if(x>W)continue; s=substr(s,1,W-x+1); if(s!="") printf "\033[%d;%dH\033[38;5;%dm%s",y,x,q,s } printf "\n" }' "$1" >"$2.x" && mv "$2.x" "$2"; }
 prepara(){ # elige los dibujos del tamaño justo
   [ -f "$TMP/ya" ] || return 1; [ -f "$TMP/lago0" ] || return 1; local i w h l=3 r=0
   for i in 3 2 1 0; do read -r w h NL <"$TMP/lago$i"; [ $w -ge $AN ] && [ $h -ge $AL ] && l=$i; done; read -r w h NL <"$TMP/lago$l"; V=$((V+1))
   local ly=$(( (AL-h)/2+1 )) lx=$(( (AN-w)/2+1 ))
-  for i in 0 1 2 3 4 5; do read -r w h NA NF <"$TMP/ramo$i"; [ $h -le $((AL-8)) ] && r=$i; done; read -r w h NA NF <"$TMP/ramo$r"; RH=$h; medidas
-  LEE="$TMP/v$V"; CL=(); CR=(); LISTA=1; ( corta "$TMP/lago$l" "$LEE.r0" $ly $lx; corta "$TMP/ramo$r" "$LEE.l" $((AY+1)) $(( (AN-w)/2+1 )); mv "$LEE.l" "$LEE.r" ) 2>/dev/null & }
+  for i in 0 1 2 3 4 5; do read -r w h NA NF <"$TMP/$DIB$i"; [ $h -le $((AL-8)) ] && r=$i; done; read -r w h NA NF <"$TMP/$DIB$r"; RH=$h; medidas
+  LEE="$TMP/v$V"; CL=(); CR=(); LISTA=1; ( if [ $DIB = ramo ]; then corta "$TMP/lago$l" "$LEE.r0" $ly $lx; else : >"$LEE.r0"; fi; corta "$TMP/$DIB$r" "$LEE.l" $((AY+1)) $(( (AN-w)/2+1 )); mv "$LEE.l" "$LEE.r" ) 2>/dev/null & }
 medidas(){ local lib=$((AL-RH-7)); G=0; [ $lib -ge 2 ] && G=1; AY=$(( (lib-G)/2 )); [ $AY -lt 0 ] && AY=0; PYP=$((AY+RH+G+1)); [ $((PYP+6)) -gt $AL ] && PYP=$((AL-6)); IW=$((AN-6)); [ $IW -gt 112 ] && IW=112; BX=$(( (AN-IW-2)/2+1 )); HX=$((BX+3)); }
 lee(){ # va leyendo de a pocos para que nada se trabe
   [ $LISTA = 3 ] && return; [ $LISTA = 0 ] && { prepara; return; }; [ $LISTA = 1 ] && { [ -f "$LEE.r" ] || return; exec 5<"$LEE.r0" 6<"$LEE.r"; LISTA=2; }
@@ -91,7 +103,7 @@ parte(){ # texto, donde: medio | fijo | panel | arriba | abajo
   local s="$1" w=$((AN-8)) p linea="" i l; DICHO="$1"; DONDE="$2"; [ $w -gt 76 ] && w=76; [ $DONDE = panel ] && w=$((IW-22)); LT=(); LC=()
   local -a pal; set -f; pal=(${s//|/ | }); set +f
   for p in "${pal[@]}"; do if [ "$p" = "|" ]; then LT[${#LT[@]}]="$linea"; LT[${#LT[@]}]=""; linea=""; elif [ -n "$linea" ] && [ $(( ${#linea}+1+${#p} )) -gt $w ]; then LT[${#LT[@]}]="$linea"; linea="$p"; else linea="${linea:+$linea }$p"; fi; done; [ -n "$linea" ] && LT[${#LT[@]}]="$linea"
-  LN=${#LT[@]}; case $DONDE in panel) FILA=$((PYP+1+(5-LN)/2));; centro) FILA=$((PYP+2));; arriba) FILA=$((AL/4));; abajo) FILA=$((AL*3/4));; fijo) FILA=$((AL/2));; *) FILA=$(( (AL-LN)/2+1 ));; esac
+  LN=${#LT[@]}; case $DONDE in panel) FILA=$((PYP+1+(5-LN)/2));; centro) FILA=$((PYP+2));; pie) FILA=$((AY+RH+G+2));; arriba) FILA=$((AL/4));; abajo) FILA=$((AL*3/4));; fijo) FILA=$((AL/2));; *) FILA=$(( (AL-LN)/2+1 ));; esac
   for ((i=0;i<LN;i++)); do l="${LT[i]}"; case $DONDE in panel) LC[i]=$((HX+16));; fijo) LC[i]=$(( (AN-w)/2+1 ));; arriba) LC[i]=$((AN/6));; abajo) LC[i]=$((AN*2/3));; *) LC[i]=$(( (AN-${#l})/2+1 ));; esac; done; }
 revuelve(){ parte "$1" "$2"; local i j n=0 l tarde=0; LE=(); SE=(); LR=(); TOPE=0; TF=0; LISTO=0
   for ((i=0;i<LN;i++)); do l="${LT[i]}"; [ -z "$l" ] && tarde=26; LR[i]=$n; for ((j=0;j<${#l};j++)); do LE[n]="${l:j:1}"; SE[n]=$((6+n/5+RANDOM%18+tarde)); [ ${SE[n]} -gt $TOPE ] && TOPE=${SE[n]}; n=$((n+1)); done; done; LR[LN]=$n; }
@@ -226,14 +238,32 @@ while :; do cuadro k
 done
 PIDE=0; suena si
 
-# 9. al jueguito
-OPC=""; opciones
-if curl -fsIL -m 6 "$JUEGO" >/dev/null 2>&1; then
-  maquina "ya, ahí se te abre" centro 18; sale; trap - INT TERM HUP
-  if [ "$(uname)" = Darwin ]; then open "$JUEGO"; elif command -v cygpath >/dev/null 2>&1; then cmd //c start "" "$JUEGO"; else xdg-open "$JUEGO" >/dev/null 2>&1; fi
+# 9. escanea y la dibuja
+OPC=""; opciones; ( curl -fsIL --retry 1 -m 8 "$JUEGO" >/dev/null 2>&1 && : >"$TMP/hay"; : >"$TMP/vi" ) &
+QUE=""; PANEL=0; pausa 6; limpia; calla musica; MUS=""; pausa 10
+DIB=cami; LISTA=0; FF=0; exec 5<&- 6<&-; p="$ESCANEANDO"
+avance(){ # titulo, porcentaje
+  local w=24 k a="" i l; k=$(($2*w/100)); for ((i=0;i<w;i++)); do [ $i -lt $k ] && a+="#" || a+="."; done; l="$1  [$a] $2%"; [ ${#l} -gt $((AN-2)) ] && l="[$a] $2%"
+  EXTRA+="$N$E[$((AY+RH+G+2));1H$E[2K$E[$((AY+RH+G+2));$(( (AN-${#l})/2+1 ))H$E[38;5;51m$l"; }
+if [ -f "$TMP/cami0" ]; then
+  i=0; while [ $LISTA != 3 ] && [ $i -lt 400 ]; do lee 40; [ $LISTA = 1 ] && toma .03; i=$((i+1)); done
+  if [ $LISTA = 3 ]; then
+    QUE=flores; FF=-1; suena glitch; while [ $FF -lt $((NA-1)) ]; do avance "$p" $(( (FF+2)*100/NA )); cuadro; [ $((FF%26)) = 20 ] && suena teclas; done
+    suena si; avance "$p" 100; pausa 14; EXTRA+="$N$E[$((AY+RH+G+2));1H$E[2K"; DICHO=""; VOZ=1
+    for p in "${ERES_TU[@]}"; do maquina "$p" pie $((26+${#p}*3/5)); done; borra; pausa 6
+  fi
+fi
+QUE=""; limpia; pausa 8
+# 10. carga cualquier cosa y se va al jueguito
+suena cargando; PC=8; FINAL=0; LL1=""; LL2=""; LL3=""; BARRA=1; for ((i=0;i<44;i++)); do PC=$((PC+RANDOM%3)); cuadro; done; i=0; while [ ! -f "$TMP/vi" ] && [ $i -lt 160 ]; do cuadro; i=$((i+1)); done
+FINAL=1; while [ $PC -lt 100 ]; do cuadro; done; pausa 6; calla cargando; BARRA=0; limpia
+if [ -f "$TMP/hay" ]; then
+  local ABRIO=0 VENT; VENT=$(tty <&3 2>/dev/null); sale; trap - INT TERM HUP
+  if [ "$(uname)" = Darwin ]; then open "$JUEGO" && ABRIO=1; elif command -v cygpath >/dev/null 2>&1; then cmd //c start "" "$JUEGO" && ABRIO=1; else xdg-open "$JUEGO" >/dev/null 2>&1 && ABRIO=1; fi
   echo; echo "Si no se abrió solo, entra aquí: $JUEGO"; echo
+  [ $ABRIO = 1 ] && cierra "$VENT"
 else
-  maquina "todavía estoy terminando el jueguito, vuelve en un ratito" centro 50; sale; trap - INT TERM HUP
+  maquina "todavía estoy terminando el jueguito, vuelve en un ratito" medio 50; sale; trap - INT TERM HUP
 fi
 }
 main
