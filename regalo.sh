@@ -59,6 +59,12 @@ exec 3</dev/tty 4>/dev/tty
 local ANTES TMP B4=0 LETRA="" BAJA=""; ANTES=$(stty -g <&3); TMP=$(mktemp -d "${TMPDIR:-/tmp}/regalo.XXXXXX") || return 1
 [ "${BASH_VERSINFO[0]}" -ge 4 ] && B4=1
 mac(){ osascript "$@" 2>/dev/null; }
+# busca el juego donde sea que haya quedado en el repo y lo baja
+busca(){ local u crudo="https://raw.githubusercontent.com/joaquinpazopi/tuereesidemiseve"; [ -n "${REGALO_BASE:-}" ] && crudo="$REGALO_BASE/crudo"
+  for u in "$BASE/juego/seissiete.html" "$BASE/seissiete.html" "$crudo/main/juego/seissiete.html" "$crudo/main/seissiete.html" "$BASE/juego/index.html" "$crudo/main/juego/index.html"; do
+    curl -fsSL --retry 1 --connect-timeout 8 -m 60 -o "$TMP/baja.html" "$u?v=$RANDOM$RANDOM" 2>/dev/null && grep -q 'window.EDITA' "$TMP/baja.html" 2>/dev/null || continue
+    case "$u" in "$BASE"*) printf %s "$u" >"$TMP/donde";; esac; mv "$TMP/baja.html" "$TMP/juego.html"; : >"$TMP/hay"; return 0
+  done; return 0; }
 # le sirve el juego a esta compu. asi, al terminar, el juego puede pedir que se abra la notita
 casita(){ local en=linux p; [ -f "$TMP/juego.html" ] && command -v perl >/dev/null 2>&1 || return 0
   if [ "$(uname)" = Darwin ]; then en=mac; elif command -v cygpath >/dev/null 2>&1; then en=win; fi
@@ -278,7 +284,7 @@ done
 PIDE=0; suena si
 
 # 9. escanea y la dibuja
-OPC=""; opciones; ( curl -fsIL --retry 1 -m 8 "$JUEGO" >/dev/null 2>&1 && : >"$TMP/hay"; curl -fsSL --retry 1 -m 45 -o "$TMP/baja.html" "$JUEGO" 2>/dev/null && mv "$TMP/baja.html" "$TMP/juego.html"; : >"$TMP/vi" ) &
+OPC=""; opciones; ( busca; : >"$TMP/vi" ) &
 QUE=""; PANEL=0; pausa 6; limpia; calla musica; MUS=""; pausa 10
 DIB=cami; LISTA=0; FF=0; exec 5<&- 6<&-; p="$ESCANEANDO"
 avance(){ # titulo, porcentaje
@@ -297,12 +303,12 @@ QUE=""; limpia; pausa 8
 suena cargando; PC=8; FINAL=0; LL1=""; LL2=""; LL3=""; BARRA=1; for ((i=0;i<44;i++)); do PC=$((PC+RANDOM%3)); cuadro; done; i=0; while [ ! -f "$TMP/vi" ] && [ $i -lt 900 ]; do cuadro; i=$((i+1)); done
 FINAL=1; while [ $PC -lt 100 ]; do cuadro; done; pausa 6; calla cargando; BARRA=0; limpia
 if [ -f "$TMP/hay" ]; then
-  local ABRIO=0 VENT; casita; VENT=$(tty <&3 2>/dev/null); sale; trap - INT TERM HUP
+  local ABRIO=0 VENT; [ -s "$TMP/donde" ] && JUEGO=$(cat "$TMP/donde"); casita; VENT=$(tty <&3 2>/dev/null); sale; trap - INT TERM HUP
   if [ "$(uname)" = Darwin ]; then open "$JUEGO" && ABRIO=1; elif command -v cygpath >/dev/null 2>&1; then cmd //c start "" "$JUEGO" && ABRIO=1; else xdg-open "$JUEGO" >/dev/null 2>&1 && ABRIO=1; fi
   echo; echo "Si no se abrió solo, entra aquí: ${PUBLICO:-$JUEGO}"; echo
   [ $ABRIO = 1 ] && cierra "$VENT"
 else
-  maquina "todavía estoy terminando el jueguito, vuelve en un ratito" medio 50; sale; trap - INT TERM HUP
+  maquina "el juego ya está listo, pero parece que se te fue el internet xd|conéctate y vuelve a pegar el comando" medio 50; sale; trap - INT TERM HUP; echo; echo "O entra directo aquí: $JUEGO"; echo
 fi
 }
 main
