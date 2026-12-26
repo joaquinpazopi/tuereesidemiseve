@@ -261,8 +261,12 @@ const POSE = {
   piernaIzq:[-.45,.2,.14], piernaDer:[-1.5,-.64,0]
 };
 const BURLAS = ["Uy, se movió.", "Qué raro, ese botón anda fallando.", "¿Segura, segura?", "Ya pues, Camig.", "Admiro que siempre intentes. Pero no."];
+/* En el iPad no hay Terminal: al terminar los mensajes pasa directo a este archivo (tiene que estar al lado de index.html) */
+const JUEGO_IPAD = "seissiete.html";
 /* ======================== */
 
+/* el iPad se hace pasar por Mac, pero una Mac no tiene pantalla táctil */
+const esIpad = /iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && !/iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const $ = id => document.getElementById(id);
 const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
 $("titulo").setAttribute("aria-label","Para " + NOMBRE);
@@ -520,6 +524,7 @@ addEventListener("keyup",e => { if (e.code === "Space" && $("mensajes").classLis
 $("mensajes").addEventListener("click",() => { if (tactil && sigueYa) sigueYa(); });
 async function conversa(){
   if (mundo) mundo.oye = oye;
+  if (esIpad && publicada) fetch(JUEGO_IPAD).then(r => r.blob()).catch(() => {}); /* lo va bajando mientras lee, para que abra al toque */
   mide(); ubica();
   for (let i=0;i<MENSAJES.length;i++){
     const m = MENSAJES[i]; if (!mundo && !m.texto) continue;
@@ -565,12 +570,23 @@ otro.onclick = e => rendido() ? gana() : escapa(e.clientX,e.clientY);
 $("yo").onclick = gana;
 /* el tiempo se frena y el papel queda pegado a la pantalla */
 function termina(){
+  if (esIpad) return alJuego();
   turno++; $("globo").classList.remove("ver"); document.body.classList.remove("cine"); document.body.classList.add("congelada"); mundo && mundo.para(); pegaPapel(); ir("regalo"); bloquea(900);
 }
 /* el contenido se escribe justo encima del papel de la escena, con su mismo tamaño e inclinación */
 function pegaPapel(){ if (!mundo) return; const h = mundo.hoja(), e = document.querySelector(".papel"); e.classList.add("enhoja"); Object.assign(e.style,{left:h.x-h.w/2+"px",top:h.y-h.h/2+"px",width:h.w+"px",height:h.h+"px",rotate:h.g+"rad"}); e.style.setProperty("--p",Math.min(h.h/76,h.w/57)+"px"); }
 addEventListener("resize",() => document.body.classList.contains("congelada") && setTimeout(pegaPapel,60));
-function gana(){ turno++; mundo && mundo.para(); ir("regalo"); bloquea(700); }
+/* iPad: se va a negro y abre el juego, sin pasar por la Terminal */
+function alJuego(){
+  turno++; $("globo").classList.remove("ver"); mundo && mundo.para(); bloquea(5000);
+  if (audio){ clearInterval(relojMusica); salida.gain.cancelScheduledValues(0); salida.gain.setTargetAtTime(0,audio.currentTime,.3); }
+  $("musica").hidden = true;
+  const negro = document.createElement("div"); negro.style.cssText = "position:fixed;inset:0;z-index:30;background:#000"; document.body.append(negro);
+  negro.animate([{opacity:0},{opacity:1}],{duration:quieto ? 1 : 1200,fill:"forwards"});
+  setTimeout(() => location.href = JUEGO_IPAD,quieto ? 50 : 1300);
+}
+addEventListener("pageshow",e => { if (e.persisted && esIpad) location.reload(); }); /* si regresa con "atrás", empieza de nuevo y no se queda en negro */
+function gana(){ if (esIpad) return alJuego(); turno++; mundo && mundo.para(); ir("regalo"); bloquea(700); }
 
 /* Paso a la Terminal. La dirección se arma sola según dónde esté publicada la página */
 const publicada = location.protocol.startsWith("http");
@@ -610,7 +626,7 @@ const notas = []; let largo = 0;
 MELODIA.split(" ").forEach(x => { const [a,d] = x.split(":"); notas.push([largo,hz(a)*2,.3]); largo += +d; });
 [...ACORDES].forEach((c,i) => ARPEGIO[c].forEach((a,j) => notas.push([i*6+j*2,hz(a)*2,.1])));
 notas.sort((a,b) => a[0]-b[0]);
-let audio, salida, suena = true, ini = 0, sig = 0;
+let audio, salida, relojMusica, suena = true, ini = 0, sig = 0;
 function campanita(t,f,v){
   [[1,1,1.9],[2,.22,.9],[4.1,.12,.35]].forEach(([m,g,d]) => {
     const o = audio.createOscillator(), a = audio.createGain();
@@ -695,7 +711,7 @@ function preparaAudio(){
 function tocaMusica(){
   if (!audio) return;
   ini = audio.currentTime+.3;
-  setInterval(programa,200); programa();
+  relojMusica = setInterval(programa,200); programa();
   $("musica").hidden = false;
 }
 const actualiza = () => { document.hidden ? audio.suspend() : audio.resume(); salida.gain.cancelScheduledValues(0); salida.gain.value = suena ? VOLUMEN*ducto : 0; };
